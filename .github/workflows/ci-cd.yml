@@ -36,6 +36,12 @@ jobs:
       - name: Package
         run: ./mvnw -B -DskipTests package
 
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-jar
+          path: target/*.jar
+
   deploy:
     name: Deploy to Azure App Service
     needs: build-and-test
@@ -53,4 +59,17 @@ jobs:
           AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
           AZURE_WEBAPP_NAME: ${{ secrets.AZURE_WEBAPP_NAME }}
         run: |
-          az webapp deploy --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_WEBAPP_NAME" --src-path target/demo-0.0.1-SNAPSHOT.jar --type jar
+          echo "Downloading artifact..."
+          uses=true
+          # download the artifact uploaded by the build job
+          gh run download-artifact --name app-jar || true
+          # fallback: list target contents
+          echo "Files in workspace:" && ls -la || true
+          # find the first jar under target
+          JAR=$(ls target/*.jar 2>/dev/null | head -n1 || true)
+          if [ -z "$JAR" ]; then
+            echo "No JAR found in target/*.jar" >&2
+            exit 3
+          fi
+          echo "Deploying $JAR to $AZURE_WEBAPP_NAME"
+          az webapp deploy --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_WEBAPP_NAME" --src-path "$JAR" --type jar
