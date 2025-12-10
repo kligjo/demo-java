@@ -32,3 +32,7 @@ build/
 ### VS Code ###
 .vscode/
 .azure/plan.copilotmd
+
+# Local secrets and dev overrides
+.env.local
+.azure/azure-credentials.json

@@ -39,3 +39,12 @@ az account show --query "{name:name, id:id, tenantId:tenantId}" -o json
 ```
 
 If the `az login` step succeeds, your SP credentials are valid and can be used by GitHub Actions.
+
+Storage: configure Azure Blob Storage
+
+- Create an Azure Storage account in the same resource group as your App Service (or another one you manage).
+- In the Storage Account -> Access keys, copy the `Connection string` for key1.
+- In GitHub repo secrets, add `AZURE_STORAGE_CONNECTION_STRING` with the full connection string value.
+- (Optional) set `azure.storage.container` app setting or environment variable to change the container name (default is `documents`).
+
+The application (`SimpleDocumentProcessor`) will upload processed files to the configured blob container. Ensure the storage account key is rotated periodically.
