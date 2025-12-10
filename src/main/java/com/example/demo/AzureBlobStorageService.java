@@ -2,6 +2,7 @@ package com.example.demo;
 
 import java.io.InputStream;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -13,16 +14,14 @@ import com.azure.storage.blob.BlobServiceClientBuilder;
 import com.azure.storage.blob.models.BlobHttpHeaders;
 
 @Service
+@ConditionalOnProperty(name = "AZURE_STORAGE_CONNECTION_STRING")
 public class AzureBlobStorageService {
 
     private final BlobServiceClient blobServiceClient;
     private final String defaultContainer;
 
-    public AzureBlobStorageService(@Value("${AZURE_STORAGE_CONNECTION_STRING:}") String connectionString,
+    public AzureBlobStorageService(@Value("${AZURE_STORAGE_CONNECTION_STRING}") String connectionString,
             @Value("${azure.storage.container:documents}") String defaultContainer) {
-        if (connectionString == null || connectionString.isBlank()) {
-            throw new IllegalStateException("AZURE_STORAGE_CONNECTION_STRING is not configured");
-        }
         this.blobServiceClient = new BlobServiceClientBuilder().connectionString(connectionString).buildClient();
         this.defaultContainer = defaultContainer;
     }
