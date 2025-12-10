@@ -54,21 +54,25 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Deploy to Azure Web App (JAR) via az
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-jar
+          path: ./artifact
+
+      - name: Show downloaded files
+        run: |
+          echo "Files in artifact dir:"
+          ls -la ./artifact || true
+
+      - name: Deploy JAR to Azure
         env:
           AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
           AZURE_WEBAPP_NAME: ${{ secrets.AZURE_WEBAPP_NAME }}
         run: |
-          echo "Downloading artifact..."
-          uses=true
-          # download the artifact uploaded by the build job
-          gh run download-artifact --name app-jar || true
-          # fallback: list target contents
-          echo "Files in workspace:" && ls -la || true
-          # find the first jar under target
-          JAR=$(ls target/*.jar 2>/dev/null | head -n1 || true)
+          JAR=$(ls artifact/*.jar 2>/dev/null | head -n1 || true)
           if [ -z "$JAR" ]; then
-            echo "No JAR found in target/*.jar" >&2
+            echo "No JAR found in artifact/*.jar" >&2
             exit 3
           fi
           echo "Deploying $JAR to $AZURE_WEBAPP_NAME"
