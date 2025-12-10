@@ -31,7 +31,7 @@ jobs:
             ${{ runner.os }}-m2-
 
       - name: Build and run tests
-        run: ./mvnw -B test
+        run: ./mvnw -B test -DAZURE_STORAGE_CONNECTION_STRING="${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}"
 
       - name: Package
         run: ./mvnw -B -DskipTests package
