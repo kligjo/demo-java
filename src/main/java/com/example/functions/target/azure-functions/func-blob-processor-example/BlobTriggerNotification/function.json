@@ -1,0 +1,11 @@
+{
+  "scriptFile" : "../blob-trigger-function-1.0.0.jar",
+  "entryPoint" : "com.example.functions.BlobTriggerFunction.run",
+  "bindings" : [ {
+    "type" : "blobTrigger",
+    "direction" : "in",
+    "name" : "blob",
+    "path" : "files/{name}",
+    "connection" : "AzureWebJobsStorage"
+  } ]
+}

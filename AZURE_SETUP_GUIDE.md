@@ -362,6 +362,33 @@ docker run -p 8080:8080 -e AZURE_STORAGE_CONNECTION_STRING="<connection-string>"
 
 ---
 
+## Step 10: Create a New Container App Service (manual, Portal)
+
+**Goal**: Run the ACR image on a new Linux App Service using managed identity to pull from ACR.
+
+1. Portal → "Create a resource" → **Web App**
+2. Basics:
+   - Publish: **Docker Container**
+   - OS: **Linux**
+   - Plan/SKU: **B1 or higher** (avoid F1 for containers)
+3. Container tab:
+   - Image Source: **Azure Container Registry**
+   - Registry: `acrdemojava`
+   - Authentication: **Managed identity**
+   - Identity: select the new system-assigned entry (e.g., `(New) ua-id-…`)
+   - Image: `demo-java`
+   - Tag: `latest`
+   - Port: **8080**
+   - Startup command: leave blank
+4. Review + Create → Create
+5. After creation, set app settings (App Service → Configuration → Application settings):
+   - `AZURE_STORAGE_CONNECTION_STRING` = your connection string
+   - `azure.storage.container` = `documents`
+     Save and Restart.
+6. If image pull fails: enable System-assigned Managed Identity (Identity tab), then in ACR → Access control (IAM) → Add role assignment → Role **AcrPull** → assign to this App Service identity.
+
+---
+
 ## Local Development Setup
 
 ### Prerequisites:

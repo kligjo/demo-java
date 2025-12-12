@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blob Storage - Documents</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .blobs-grid {
+            display: grid;
+            gap: 20px;
+        }
+
+        .blob-card {
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .blob-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .blob-icon {
+            font-size: 28px;
+        }
+
+        .blob-name {
+            font-weight: 600;
+            font-size: 16px;
+            word-break: break-word;
+            flex: 1;
+        }
+
+        .blob-body {
+            padding: 20px;
+        }
+
+        .comments-section {
+            margin-bottom: 20px;
+        }
+
+        .comments-section h3 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .comment {
+            background: #f5f5f5;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-left: 3px solid #667eea;
+            border-radius: 4px;
+        }
+
+        .comment-text {
+            color: #333;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+
+        .comment-date {
+            color: #999;
+            font-size: 11px;
+        }
+
+        .no-comments {
+            color: #999;
+            font-style: italic;
+            font-size: 13px;
+            padding: 12px;
+            background: #f9f9f9;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .add-comment-form {
+            border-top: 1px solid #e0e0e0;
+            padding-top: 20px;
+        }
+
+        .add-comment-form h4 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .form-group {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        textarea {
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 14px;
+            resize: vertical;
+            min-height: 60px;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .empty-state {
+            background: white;
+            padding: 60px 20px;
+            border-radius: 10px;
+            text-align: center;
+            color: #666;
+        }
+
+        .empty-state p {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .empty-state small {
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📦 Blob Storage</h1>
+            <p>View all stored documents and add comments</p>
+        </header>
+
+        <div th:if="${blobs.isEmpty()}" class="empty-state">
+            <p>No documents yet</p>
+            <small>Upload a document to get started</small>
+        </div>
+
+        <div th:unless="${blobs.isEmpty()}" class="blobs-grid">
+            <div th:each="blob : ${blobs}" class="blob-card">
+                <div class="blob-header">
+                    <span class="blob-icon" th:text="${blob.fileName().endsWith('.pdf') ? '📕' : (blob.fileName().endsWith('.html') ? '🌐' : (blob.fileName().endsWith('.txt') ? '📝' : '📎'))}"></span>
+                    <span class="blob-name" th:text="${blob.fileName()}"></span>
+                </div>
+                <div class="blob-body">
+                    <div class="comments-section">
+                        <h3>Comments (<span th:text="${blob.comments().size()}"></span>)</h3>
+                        <div th:if="${blob.comments().isEmpty()}" class="no-comments">
+                            No comments yet
+                        </div>
+                        <div th:unless="${blob.comments().isEmpty()}">
+                            <div th:each="comment : ${blob.comments()}" class="comment">
+                                <div class="comment-text" th:text="${comment.comment()}"></div>
+                                <div class="comment-date" th:text="${#temporals.format(comment.createdAt(), 'yyyy-MM-dd HH:mm:ss')}"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="add-comment-form">
+                        <h4>Add Comment</h4>
+                        <form th:action="@{/blobs/comment}" method="post">
+                            <input type="hidden" name="fileName" th:value="${blob.fileName()}" />
+                            <div class="form-group">
+                                <textarea name="comment" placeholder="Enter your comment..." required></textarea>
+                                <button type="submit">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

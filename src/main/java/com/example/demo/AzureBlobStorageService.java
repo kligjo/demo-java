@@ -1,6 +1,7 @@
 package com.example.demo;
 
 import java.io.InputStream;
+import java.util.List;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,7 +22,7 @@ public class AzureBlobStorageService {
     private final String defaultContainer;
 
     public AzureBlobStorageService(@Value("${AZURE_STORAGE_CONNECTION_STRING}") String connectionString,
-            @Value("${azure.storage.container:documents}") String defaultContainer) {
+            @Value("${azure.storage.container}") String defaultContainer) {
         this.blobServiceClient = new BlobServiceClientBuilder().connectionString(connectionString).buildClient();
         this.defaultContainer = defaultContainer;
     }
@@ -40,5 +41,15 @@ public class AzureBlobStorageService {
         blobClient.upload(BinaryData.fromStream(data, length), true);
         blobClient.setHttpHeaders(headers);
         return blobClient.getBlobUrl();
+    }
+
+    public List<String> listBlobs() {
+        BlobContainerClient container = blobServiceClient.getBlobContainerClient(defaultContainer);
+        if (!container.exists()) {
+            return List.of();
+        }
+        return container.listBlobs().stream()
+                .map(blob -> blob.getName())
+                .toList();
     }
 }
