@@ -4,15 +4,16 @@ import com.azure.messaging.servicebus.ServiceBusClientBuilder;
 import com.azure.messaging.servicebus.ServiceBusProcessorClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.util.logging.Logger;
 
 @Component
 public class BlobNotificationListener {
 
-    private static final Logger logger = Logger.getLogger(BlobNotificationListener.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(BlobNotificationListener.class);
 
     @Value("${AZURE_SERVICEBUS_CONNECTION_STRING:}")
     private String connectionString;
@@ -42,15 +43,14 @@ public class BlobNotificationListener {
                         logger.info("==============================================");
                     })
                     .processError(context -> {
-                        logger.severe("Error processing message: " + context.getException().getMessage());
+                        logger.error("Error processing message: " + context.getException().getMessage());
                     })
                     .buildProcessorClient();
 
             processorClient.start();
             logger.info("Service Bus listener started successfully");
         } catch (Exception e) {
-            logger.severe("Failed to start Service Bus listener: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Failed to start Service Bus listener: " + e.getMessage(), e);
             // Don't throw exception - allow app to start even if Service Bus fails
         }
     }
