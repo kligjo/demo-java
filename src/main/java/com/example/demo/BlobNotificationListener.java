@@ -23,7 +23,7 @@ public class BlobNotificationListener {
     @PostConstruct
     public void init() {
         if (connectionString == null || connectionString.isEmpty()) {
-            logger.warning("AZURE_SERVICEBUS_CONNECTION_STRING not configured. Service Bus listener will not start.");
+            logger.warn("AZURE_SERVICEBUS_CONNECTION_STRING not configured. Service Bus listener will not start.");
             return;
         }
 
