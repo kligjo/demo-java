@@ -43,6 +43,19 @@
 		<groupId>com.azure</groupId>
 		<artifactId>azure-messaging-servicebus</artifactId>
 		<version>7.15.0</version>
+		<exclusions>
+			<exclusion>
+				<groupId>com.azure</groupId>
+				<artifactId>azure-core</artifactId>
+			</exclusion>
+		</exclusions>
+	</dependency>
+
+	<!-- Azure Core - compatible version -->
+	<dependency>
+		<groupId>com.azure</groupId>
+		<artifactId>azure-core</artifactId>
+		<version>1.49.1</version>
 	</dependency>
 
 	<dependency>
