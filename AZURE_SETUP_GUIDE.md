@@ -9,6 +9,8 @@ This document outlines all the steps taken to configure the Java Spring Boot app
 **Application**: Spring Boot 4.0.0 Java 21 REST API with document upload functionality
 **Deployment Target**: Azure App Service (Linux, Java SE 21)
 **Storage**: Azure Blob Storage for document persistence
+**Messaging**: Azure Service Bus for async notifications
+**Serverless**: Azure Function with Blob Trigger
 **CI/CD**: GitHub Actions with Service Principal authentication
 **Container Registry**: Azure Container Registry (ACR)
 
@@ -34,16 +36,44 @@ This document outlines all the steps taken to configure the Java Spring Boot app
 ┌──────────────────┐   ┌──────────────────────┐
 │  Azure Container │   │ Azure App Service    │
 │  Registry (ACR)  │   │ (Java 21 runtime)    │
-│  (demo-java img) │   │ (demo-app-service)   │
+│  (demo-java img) │   │ (docprocessor-java)  │
 └──────────────────┘   └──────────┬───────────┘
                                   │
                                   ▼
                         ┌──────────────────────┐
                         │ Azure Blob Storage   │
-                        │ (documents container)│
-                        │ (Connection String)  │
-                        └──────────────────────┘
+                        │ (files container)    │
+                        │ (storjavaexample)    │
+                        └──────────┬───────────┘
+                                  │
+                        ┌─────────┴─────────┐
+                        │                   │
+                        ▼                   ▼
+              ┌──────────────────┐  ┌──────────────────┐
+              │ Azure Function   │  │  Azure Service   │
+              │ (Blob Trigger)   │──▶│  Bus Queue       │
+              │ func-blob-       │  │  (blob-          │
+              │ processor-       │  │  notifications)  │
+              │ example          │  │                  │
+              └──────────────────┘  └────────┬─────────┘
+                                              │
+                                              ▼
+                                    ┌─────────────────────┐
+                                    │  Spring Boot API    │
+                                    │  (On-Demand Check)  │
+                                    │  GET /api/          │
+                                    │  notifications/     │
+                                    │  check              │
+                                    └─────────────────────┘
 ```
+
+**Flow:**
+1. User uploads file → Spring Boot → Azure Blob Storage
+2. Blob trigger → Azure Function detects upload
+3. Function sends notification → Service Bus Queue
+4. Messages accumulate in queue
+5. User calls `/api/notifications/check` → Spring Boot retrieves messages
+6. Messages logged and removed from queue
 
 ---
 
@@ -103,7 +133,7 @@ This document outlines all the steps taken to configure the Java Spring Boot app
 
 1. In Resource Group, click "Create" → search "App Service"
 2. **Basics**:
-   - Name: `demo-app-service`
+   - Name: `docprocessor-java`
    - Publish: Code
    - Runtime stack: Java 21
    - Operating System: Linux
@@ -113,16 +143,100 @@ This document outlines all the steps taken to configure the Java Spring Boot app
 ### Configuration:
 
 1. Navigate to App Service → Configuration
-2. Add app setting:
+2. Add app settings:
    - Name: `AZURE_STORAGE_CONNECTION_STRING`
    - Value: (Paste connection string from Step 2)
    - Name: `azure.storage.container`
-   - Value: `documents`
+   - Value: `files`
+   - Name: `AZURE_SERVICEBUS_CONNECTION_STRING`
+   - Value: (Service Bus connection string from Step 4)
+   - Name: `server.port`
+   - Value: `8080`
 3. Save
 
 ---
 
-## Step 4: Azure Container Registry (ACR)
+## Step 4: Azure Service Bus
+
+**Service**: Azure Service Bus
+**Purpose**: Queue for blob upload notifications
+**Authentication**: Connection String
+
+### Steps:
+
+1. In Resource Group, click "Create" → search "Service Bus"
+2. **Basics**:
+   - Name: `sb-java-demo`
+   - Pricing tier: Basic (sufficient for queues)
+   - Location: Same as resource group
+3. Create
+
+### Queue Setup:
+
+1. Navigate to Service Bus → Queues
+2. Click "+ Queue"
+3. Name: `blob-notifications`
+4. Max delivery count: 10
+5. Message time to live: 14 days
+6. Create
+
+### Get Connection String:
+
+1. Service Bus → Shared access policies
+2. Click "RootManageSharedAccessKey"
+3. Copy **Primary Connection String**
+4. Format: `Endpoint=sb://sb-java-demo.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=...`
+
+---
+
+## Step 5: Azure Function App
+
+**Service**: Azure Function App
+**Purpose**: Detect blob uploads and send notifications to Service Bus
+**Runtime**: Java 21
+**Trigger**: Blob Storage
+
+### Steps:
+
+1. In Resource Group, click "Create" → search "Function App"
+2. **Basics**:
+   - Name: `func-blob-processor-example`
+   - Publish: Code
+   - Runtime stack: Java
+   - Version: 21
+   - Operating System: Windows (better for Java functions)
+   - Plan: Consumption (pay per execution)
+3. **Storage**: Use existing storage account `storjavaexample`
+4. Create
+
+### Configuration:
+
+1. Navigate to Function App → Configuration
+2. Add app settings:
+   - Name: `AzureWebJobsStorage`
+   - Value: (Storage connection string from Step 2)
+   - Name: `AZURE_SERVICEBUS_CONNECTION_STRING`
+   - Value: (Service Bus connection string from Step 4)
+3. Save
+
+### Function Code:
+
+Deploy from local project at `C:\Projects\J\demo-function`:
+
+```bash
+cd C:\Projects\J\demo-function
+mvn clean package
+mvn azure-functions:deploy
+```
+
+**BlobTriggerFunction.java** (already created):
+- Monitors `files` container
+- Sends JSON notification to `blob-notifications` queue
+- Message format: `{"fileName":"...", "fileSize":..., "timestamp":"..."}`
+
+---
+
+## Step 6: Azure Container Registry (ACR)
 
 **Service**: Azure Container Registry
 **Purpose**: Store Docker images for containerized deployment
@@ -146,7 +260,7 @@ This document outlines all the steps taken to configure the Java Spring Boot app
 
 ---
 
-## Step 5: Azure Service Principal for CI/CD
+## Step 7: Azure Service Principal for CI/CD
 
 **Service**: Azure Active Directory (Microsoft Entra ID)
 **Purpose**: Authenticate GitHub Actions to Azure resources
@@ -188,17 +302,19 @@ Format JSON with:
 
 ---
 
-## Step 6: GitHub Repository Secrets
+## Step 8: GitHub Repository Secrets
 
 **Service**: GitHub Secrets
 **Purpose**: Store sensitive values for CI/CD pipeline
 
 ### Secrets Required:
 
-1. **AZURE_CREDENTIALS** (JSON format, see Step 5)
-2. **AZURE_RESOURCE_GROUP** = `demo-rg`
-3. **AZURE_WEBAPP_NAME** = `demo-app-service`
+1. **AZURE_CREDENTIALS** (JSON format, see Step 7)
+2. **AZURE_RESOURCE_GROUP** = `rg-az-Java-example`
+3. **AZURE_WEBAPP_NAME** = `docprocessor-java`
 4. **AZURE_STORAGE_CONNECTION_STRING** = (from Step 2)
+
+**Note**: Service Bus connection string is now set directly in Azure Portal, not in GitHub Secrets
 
 ### Steps:
 
@@ -206,9 +322,9 @@ Format JSON with:
 2. Click "New repository secret"
 3. Add each secret above
 
----
+---9: Application Code Changes
 
-## Step 7: Application Code Changes
+### 9ep 7: Application Code Changes
 
 ### 7.1 Java Version Upgrade (pom.xml)
 
@@ -223,17 +339,60 @@ Format JSON with:
     <release>21</release>
   </configuration>
 </plugin>
-```
-
-### 7.2 Azure Blob Storage Dependency (pom.xml)
+```9.2 Azure Dependencies (pom.xml)
 
 ```xml
+<!-- Azure Blob Storage SDK -->
 <dependency>
   <groupId>com.azure</groupId>
   <artifactId>azure-storage-blob</artifactId>
   <version>12.21.0</version>
 </dependency>
+
+<!-- Azure Service Bus SDK -->
+<dependency>
+  <groupId>com.azure</groupId>
+  <artifactId>azure-messaging-servicebus</artifactId>
+  <version>7.15.0</version>
+  <exclusions>
+    <exclusion>
+      <groupId>com.azure</groupId>
+      <artifactId>azure-core</artifactId>
+    </exclusion>
+  </exclusions>
+</dependency>
+
+<!--9.4 BlobNotificationController Class
+
+Created `src/main/java/com/example/demo/BlobNotificationController.java`
+
+**Key Features**:
+- On-demand notification retrieval from Service Bus queue
+- GET endpoint at `/api/notifications/check`
+- Configurable max messages and timeout
+- Uses Service Bus Receiver Client (not continuous poller)
+- Logs notifications and returns them as JSON array
+- Messages are completed (removed from queue) after retrieval
+
+AZURE_STORAGE_CONNECTION_STRING=<your-connection-string>
+azure.storage.container=files
+
+# Server port for Linux App Service
+server.port=8080
 ```
+
+**Note**: Service Bus connection string is set in Azure Portal Application Settings, not in properties file.
+
+---
+
+## Step 10icit Logback dependency -->
+<dependency>
+  <groupId>ch.qos.logback</groupId>
+  <artifactId>logback-classic</artifactId>
+</dependency>
+```
+
+### 9
 
 ### 7.3 AzureBlobStorageService Class
 
@@ -258,14 +417,14 @@ Modified to inject and use `AzureBlobStorageService` to store uploaded documents
 spring.application.name=demo
 
 # Azure Storage - configured via environment variable in production
-# For local development, set AZURE_STORAGE_CONNECTION_STRING env var before running
-AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=storjavaexample;AccountKey=...;EndpointSuffix=core.windows.net
-azure.storage.container=documents
+# Configuration step removed - settings now managed directly in Azure Portal
 ```
 
-**Note**: Connection string in properties is for local dev convenience. In Azure, GitHub Actions sets it as an app setting before deployment.
+**Important Change**: The workflow no longer sets application settings during deployment. All configuration is managed directly in Azure Portal to avoid overriding manually configured values.
 
 ---
+
+## Step 11
 
 ## Step 8: GitHub Actions CI/CD Workflow
 
@@ -341,12 +500,55 @@ ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
 ### Build & Push to ACR:
 
 ```powershell
-# Build locally
-docker build -t demo-java .
+# Build locally`
+  -e AZURE_STORAGE_CONNECTION_STRING="<connection-string>" `
+  -e AZURE_SERVICEBUS_CONNECTION_STRING="<servicebus-connection-string>" `
+  demo-java
+```
 
-# Tag for ACR
-docker tag demo-java acrdemojava.azurecr.io/demo-java:latest
+---
 
+## Step 12: API Endpoints
+
+### Document Upload
+```http
+POST /api/documents
+Content-Type: multipart/form-data
+
+file: <binary>
+```
+
+### List Blobs (UI)
+```http
+GET /blobs
+```
+
+### Add Comment
+```http
+POST /blobs/comment
+Content-Type: application/x-www-form-urlencoded
+
+fileName=<filename>&comment=<comment>
+```
+
+### Check Notifications (On-Demand)
+```http
+GET /api/notifications/check?maxMessages=10&timeoutSeconds=5
+```
+
+**Parameters:**
+- `maxMessages` (optional, default: 10) - Maximum messages to retrieve
+- `timeoutSeconds` (optional, default: 5) - Wait time for messages
+
+**Returns**: JSON array of notificfiles`
+   - `AZURE_SERVICEBUS_CONNECTION_STRING` = your service bus connection string
+   - `server.port` = `8080sages from Service Bus queue
+
+**Note**: This endpoint retrieves messages on-demand. Messages accumulate in the queue until explicitly checked, avoiding continuous polling and saving resources.
+
+---
+
+## Step 13
 # Login to ACR
 az acr login --name acrdemojava
 
@@ -358,10 +560,11 @@ docker push acrdemojava.azurecr.io/demo-java:latest
 
 ```powershell
 docker run -p 8080:8080 -e AZURE_STORAGE_CONNECTION_STRING="<connection-string>" demo-java
-```
+```s:
 
----
-
+```powershell
+$env:AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=storjavaexample;AccountKey=...;EndpointSuffix=core.windows.net"
+$env:AZURE_SERVICEBUS_CONNECTION_STRING="Endpoint=sb://sb-java-demo.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=...
 ## Step 10: Create a New Container App Service (manual, Portal)
 
 **Goal**: Run the ACR image on a new Linux App Service using managed identity to pull from ACR.
@@ -396,41 +599,57 @@ docker run -p 8080:8080 -e AZURE_STORAGE_CONNECTION_STRING="<connection-string>"
 1. Java 21 (from VS Code extensions or local JDK)
 2. Maven 3.9+
 3. Azure CLI
-4. Docker Desktop (for containerization)
-5. Git
-
-### Environment Variables:
-
-For local testing, set the connection string:
-
-```powershell
+4. └─ Deploy JAR to App Service (settings managed in Portal)
+   │
+5. App Service starts with:
+   ├─ Spring Boot 4.0.0 (Java 21)
+   ├─ DocumentController (REST API)
+   ├─ AzureBlobStorageService (Blob Storage integration)
+   ├─ BlobNotificationController (On-demand notification check)
+   ├─ CommentService (Local file storage)
+   └─ BlobViewController (UI for blobs and comments)
+   │
+6. Azure Function (separate deployment):
+   ├─ BlobTriggerFunction monitors "files" container
+   ├─ On blob upload: sends notification to Service Bus
+   └─ Message format: {"fileName":"...", "fileSize":..., "timestamp":"..."}
+   │
+7. Notification Flow:
+   ├─ File uploaded → Blob Storage
+   ├─ Function detects → Sends to Service Bus queue
+   ├─ Messages accumulate in queue
+   └─ User calls /api/notifications/check → Retrieves & logs messages
 $env:AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=storjavaexample;AccountKey=...;EndpointSuffix=core.windows.net"
 ```
 
 Then run:
-
-```powershell
-./mvnw spring-boot:run
-```
-
-### Testing:
-
-Upload a document:
-
-```powershell
-curl -F "file=@test.txt" http://localhost:8080/upload
-```
+Function Monitoring**: Add Application Insights to Function App for better diagnostics
+2. **Managed Identity**: Replace connection strings with Managed Identity for Service Bus
+3. **Dead Letter Queue**: Configure dead letter queue for failed message processing
+4. **Scaling**: Configure auto-scale rules for App Service and Function App
+5. **Alerts**: Set up alerts for queue depth and Function failures
+6. **Persistent Comments**: Move comments from local file to Cosmos DB or Blob Storage
 
 ---
 
-## Deployment Flow
+## Summary
 
-```
-1. Developer pushes code to main branch
-   │
-2. GitHub Actions triggers CI/CD workflow
-   │
-3. Build Job:
+| Component        | Service                  | Configuration                                       |
+| ---------------- | ------------------------ | --------------------------------------------------- |
+| Application      | Spring Boot 4.0.0        | Java 21, REST API with Blob Storage integration     |
+| Hosting          | Azure App Service        | Linux, Java SE 21, B1 SKU, docprocessor-java        |
+| Storage          | Azure Blob Storage       | Connection string auth, files container             |
+| Messaging        | Azure Service Bus        | Basic tier, blob-notifications queue                |
+| Serverless       | Azure Function App       | Java 21, Blob trigger, func-blob-processor-example  |
+| Registry         | Azure Container Registry | Basic SKU, acrdemojava.azurecr.io                   |
+| CI/CD            | GitHub Actions           | Service Principal auth, automated build/deploy      |
+| Secrets          | GitHub Secrets           | AZURE_CREDENTIALS, connection strings               |
+| Authentication   | Azure AD/Entra           | Service Principal with Contributor role             |
+| Notification API | On-Demand Endpoint       | GET /api/notifications/check (no continuous polling)|
+
+---
+
+_Last Updated: 2025-12-14
    ├─ Checkout code
    ├─ Setup JDK 21
    ├─ Run tests (with AZURE_STORAGE_CONNECTION_STRING injected)
