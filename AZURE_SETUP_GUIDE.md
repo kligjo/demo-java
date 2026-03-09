@@ -1,6 +1,6 @@
 # Azure Deployment Setup Guide
 
-This document outlines all the steps taken to configure the Java Spring Boot application for Azure deployment with GitHub Actions CI/CD, Azure Blob Storage integration, and containerization.
+This document outlines all recomended the steps taken to configure the Java Spring Boot application for Azure deployment with GitHub Actions CI/CD, Azure Blob Storage integration, and containerization.
 
 ---
 
